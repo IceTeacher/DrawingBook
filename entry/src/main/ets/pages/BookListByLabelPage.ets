@@ -3,6 +3,54 @@ import LoadingItemPage from '../components/LoadingItem';
 import { http } from '@kit.NetworkKit';
 import router from '@ohos.router';
 
+interface LabelBook {
+  goods_id: string
+}
+
+interface LabelBookResponse {
+  data: LabelBookData
+}
+
+interface LabelBookData {
+  list: LabelBook[]
+}
+
+class LabelBookSource implements IDataSource {
+  private books: LabelBook[] = []
+  private listeners: DataChangeListener[] = []
+
+  totalCount(): number {
+    return this.books.length
+  }
+
+  getData(index: number): LabelBook {
+    return this.books[index]
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    if (this.listeners.indexOf(listener) === -1) {
+      this.listeners.push(listener)
+    }
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    const index: number = this.listeners.indexOf(listener)
+    if (index !== -1) {
+      this.listeners.splice(index, 1)
+    }
+  }
+
+  append(books: LabelBook[]): void {
+    for (const book of books) {
+      const index: number = this.books.length
+      this.books.push(book)
+      for (const listener of this.listeners) {
+        listener.onDataAdd(index)
+      }
+    }
+  }
+}
+
 @Entry
 @Component
 struct BookListByLabelPage {
@@ -11,7 +59,7 @@ struct BookListByLabelPage {
   bottomRectHeight: number = 0;
   @StorageProp('topRectHeight')
   topRectHeight: number = 0;
-  @State bookListByLabel: Array<string> = []
+  private bookListByLabel: LabelBookSource = new LabelBookSource()
   @State page: number = 1
   @State canLoad: boolean = true
   @State url: string = ""
@@ -32,10 +80,9 @@ struct BookListByLabelPage {
       params.id
     }
 
-    let res = await httpObject.request(this.url)
-    res = JSON.parse(res["result"] as string)
-    let bookList: Array<ESObject> = res["data"]["list"]
-    this.bookListByLabel.push(...bookList)
+    const res: http.HttpResponse = await httpObject.request(this.url)
+    const result: LabelBookResponse = JSON.parse(res.result as string) as LabelBookResponse
+    this.bookListByLabel.append(result.data.list)
     this.canLoad = true
     // httpObject.destroy();
   }
@@ -48,7 +95,7 @@ struct BookListByLabelPage {
     Column() {
       // 模块主体
       List() {
-        ForEach(this.bookListByLabel, (item: ESObject) => {
+        LazyForEach(this.bookListByLabel, (item: LabelBook) => {
           ListItem() {
             BookItemCard({
               bookItem: [item],
@@ -64,7 +111,7 @@ struct BookListByLabelPage {
               }
             })
           })
-        })
+        }, (item: LabelBook, index: number) => `${item.goods_id}_${index}`)
         ListItem() {
           LoadingItemPage()
         }
